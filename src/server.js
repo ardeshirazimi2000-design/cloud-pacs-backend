@@ -61,4 +61,4 @@ const close = async () => {
 process.on("SIGTERM", close);
 process.on("SIGINT", close);
 
-await app.listen({ port: Number(process.env.PORT || 3100), host: process.env.HOST || "0.0.0.0" });
+await app.listen({ port: Number(process.env.PORT || 3110), host: process.env.HOST || "0.0.0.0" });

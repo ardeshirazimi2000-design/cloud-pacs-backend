@@ -22,7 +22,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3100:3100"
+      - "127.0.0.1:3101"
 
 volumes:
   pgdata:
