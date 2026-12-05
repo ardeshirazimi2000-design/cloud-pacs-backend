@@ -3,6 +3,7 @@ import { z } from "zod";
 import { query } from "./db.js";
 import { authenticate, ROLES } from "./auth.js";
 import { audit } from "./audit.js";
+import { principalFromUserClaims, scopeClause, IMAGING_PERMISSIONS } from "./imaging.js";
 
 const id = z.string().min(1).max(128);
 const siteSchema = z.object({
@@ -206,11 +207,15 @@ export async function registerRoutes(app) {
     };
   });
 
-  app.get("/api/studies", auth, async (req) => {
+  app.get("/api/studies", auth, async (req, reply) => {
+    // Same access scope as the DICOMweb proxy: the worklist lists only studies the user may open.
+    const p = await principalFromUserClaims(req.user);
+    if (!p) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const scope = scopeClause(p, 2);
     const { rows } = await query(
-      `SELECT * FROM studies WHERE ($1='all' OR site_id=$1)
-       AND ($2::text IS NULL OR status=$2) ORDER BY study_date DESC LIMIT 500`,
-      [req.user.siteId || "all", req.query.status || null]
+      `SELECT * FROM studies WHERE ($1::text IS NULL OR status=$1) AND ${scope.sql}
+       ORDER BY study_date DESC LIMIT 500`,
+      [req.query.status || null, ...scope.params]
     );
     return rows.map(mapStudy);
   });
@@ -502,7 +507,8 @@ export async function registerRoutes(app) {
       "user.manage",
       "edge.manage",
       "audit.view"
-    ]
+    ],
+    imaging: IMAGING_PERMISSIONS
   }));
 
   app.get("/api/settings", auth, async () => {

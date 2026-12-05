@@ -21,9 +21,15 @@ All protected endpoints require `Authorization: Bearer <accessToken>`.
 | POST | `/api/reports/:studyId/review` | Mark reviewed |
 | POST | `/api/reports/:studyId/sign` | Disabled until KMS/HSM + MFA |
 | GET | `/api/audit` | Audit events |
-| GET | `/api/rbac/matrix` | Role/action catalogue |
+| GET | `/api/rbac/matrix` | Role/action catalogue (includes `imaging` permissions per role) |
 | GET/PUT | `/api/settings` | Settings |
 | GET/DELETE | `/api/sessions` | Session listing/revoke |
 | GET/POST | `/api/support/grants` | JIT support access |
 | POST | `/api/support/grants/:id/approve` | Approve JIT request |
 | GET/POST | `/api/edge-jobs` | Allow-listed diagnostic jobs |
+| POST | `/api/viewer/launch` | Check access to one study and return an OHIF URL with a 30-minute read-only viewer token |
+| GET | `/api/imaging/permissions` | The current user's image access (view scope, upload) |
+| GET | `/api/imaging/status` | Orthanc health (tenant_admin, support_operator) |
+| POST | `/api/imaging/sync` | Import studies already in Orthanc into the worklist under a site (tenant_admin) |
+| GET | `/dicom-web/studies[/...]` | QIDO-RS / WADO-RS through the access-controlled proxy to Orthanc |
+| POST | `/dicom-web/studies` | STOW-RS upload (tenant_admin, technician); the study is registered under the uploader's site |

@@ -22,7 +22,41 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3101"
+      - "127.0.0.1:${PORT:-3110}:${PORT:-3110}"
+
+  # Image store. Started only with: docker compose --profile imaging up -d
+  # Its HTTP/DICOMweb port is NOT published: only the api container reaches it, with Basic auth.
+  orthanc:
+    image: ${ORTHANC_IMAGE:-orthancteam/orthanc:24.12.0}
+    profiles: ["imaging"]
+    restart: unless-stopped
+    environment:
+      ORTHANC__NAME: CloudPACS
+      ORTHANC__DICOM_AET: ${ORTHANC_AET:-CLOUDPACS}
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: '{"${ORTHANC_USERNAME:?Set ORTHANC_USERNAME in .env}": "${ORTHANC_PASSWORD:?Set ORTHANC_PASSWORD in .env}"}'
+      ORTHANC__REMOTE_ACCESS_ALLOWED: "true"
+      DICOM_WEB_PLUGIN_ENABLED: "true"
+      ORTHANC__DICOM_WEB__ROOT: /dicom-web/
+      ORTHANC__DICOM_WEB__ENABLE_WADO: "true"
+      ORTHANC__DICOM_WEB__STUDIES_METADATA: MainDicomTags
+      ORTHANC__DICOM_WEB__SERIES_METADATA: Full
+    volumes:
+      - orthanc-storage:/var/lib/orthanc/db
+    ports:
+      # DICOM C-STORE from Edge gateways / modalities. Restrict with the firewall.
+      - "${ORTHANC_DICOM_BIND:-127.0.0.1}:${ORTHANC_DICOM_PORT:-4242}:4242"
+
+  # OHIF viewer, reading only through the api's /dicom-web proxy.
+  ohif:
+    image: ${OHIF_IMAGE:-ohif/app:v3.9.2}
+    profiles: ["imaging"]
+    restart: unless-stopped
+    volumes:
+      - ./deploy/ohif/app-config.js:/usr/share/nginx/html/app-config.js:ro
+    ports:
+      - "127.0.0.1:${OHIF_PORT:-3120}:80"
 
 volumes:
   pgdata:
+  orthanc-storage:

@@ -7,6 +7,7 @@ Backend repository package aligned with the React frontend (`cloud-pacs-ui`) and
 2. **Report Versions Route Alignment (`GET /api/reports/:studyId/versions`)**: Aligned with `API-MAP.md` alongside `GET /api/reports/:studyId`.
 3. **Complete PostgreSQL Schema (`db/schema.sql`)**: Ready for `npm run db:migrate` and `npm run db:seed` including initial sites (`THR-01`, `ISF-01`).
 4. **Docker Compose & Nginx Reverse Proxy**: Ready for `git pull` deployment on Ubuntu.
+5. **Orthanc + OHIF behind platform RBAC**: see *Imaging access* below.
 
 ## Push to GitHub
 ```bash
@@ -23,8 +24,36 @@ git push -u origin main
 cd /opt/cloud-pacs-backend
 git pull --ff-only
 cp -n .env.example .env
-docker compose up -d --build
+docker compose --profile imaging up -d --build   # without --profile imaging: API + DB only
 docker compose exec api node src/migrate.js
 docker compose exec api node src/seed.js
-curl -fsS http://127.0.0.1:3100/health
+curl -fsS http://127.0.0.1:3110/health
 ```
+
+## Imaging access (Orthanc + OHIF)
+
+```
+Browser/OHIF ──Bearer token──► Nginx /dicom-web ──► Cloud PACS API (RBAC) ──Basic auth──► Orthanc (internal only)
+```
+
+- Orthanc's HTTP port is not published. Only the API reaches it, with `ORTHANC_USERNAME` / `ORTHANC_PASSWORD`.
+- Every DICOMweb request is checked against the `studies` table and the user's **current** role, site and status from the database. A user who is disabled loses access immediately.
+- Opening the viewer: the frontend calls `POST /api/viewer/launch` with `{ "studyInstanceUid": "..." }` (or `{ "studyId": "..." }`) and opens the returned `url`. That token is valid for **one study only**, is read-only, expires after `VIEWER_TOKEN_TTL_SECONDS`, and is rejected on `/api/*`.
+- Every viewer launch, denied access and upload is written to `audit_events` (category `imaging`).
+
+| Role | Images visible | STOW upload |
+|---|---|---|
+| tenant_admin | All (including studies in Orthanc not yet in the worklist) | Yes |
+| radiologist | Studies of their site + studies assigned to them | No |
+| technician | Studies of their site | Yes |
+| worklist_manager | Studies of their site | No |
+| referring_physician | Only studies whose `referring_id` matches the user's `referringId` | No |
+| support_operator | Only while an approved JIT grant with `phi` scope is active | No |
+| security_auditor | None | No |
+
+A user whose `siteId` is `all` sees every site within their role's rule. `GET /api/studies` (worklist) uses the same rules.
+
+Notes:
+- Studies that reach Orthanc directly over DICOM (C-STORE from an Edge or modality) appear in the worklist only after `POST /api/imaging/sync` with `{ "siteId": "..." }`. Until then, only `tenant_admin` sees them.
+- If OHIF is served from a different origin than the API, add its origin to `CORS_ORIGIN` and set `window.CLOUD_PACS_API` in `deploy/ohif/app-config.js`. Serving both on one host (`deploy/nginx/ohif-viewer.conf`) avoids CORS.
+- OHIF reads the `token` URL parameter and sends it as `Authorization: Bearer`. This needs an OHIF v3 release that supports the parameter; check it on your version.

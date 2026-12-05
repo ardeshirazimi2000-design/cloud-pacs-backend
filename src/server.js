@@ -5,6 +5,7 @@ import helmet from "@fastify/helmet";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
 import { registerRoutes } from "./routes.js";
+import { registerImagingRoutes } from "./imaging.js";
 import { pool } from "./db.js";
 
 const required = ["DATABASE_URL", "JWT_SECRET"];
@@ -33,6 +34,8 @@ await app.register(jwt, { secret: process.env.JWT_SECRET });
 app.decorate("auth", async (req, reply) => {
   try {
     req.user = await req.jwtVerify();
+    // Viewer tokens are read-only DICOMweb credentials for one study; never accepted on /api.
+    if (req.user.typ === "viewer") throw new Error("viewer token");
   } catch {
     return reply.code(401).send({ error: "UNAUTHENTICATED" });
   }
@@ -44,6 +47,7 @@ app.decorate("role", (...roles) => async (req, reply) => {
 });
 
 await registerRoutes(app);
+await registerImagingRoutes(app);
 
 app.setErrorHandler((err, req, reply) => {
   req.log.error({ err, correlationId: req.id }, "request failed");
