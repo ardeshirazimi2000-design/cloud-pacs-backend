@@ -33,3 +33,4 @@ All protected endpoints require `Authorization: Bearer <accessToken>`.
 | POST | `/api/imaging/sync` | Import studies already in Orthanc into the worklist under a site (tenant_admin) |
 | GET | `/dicom-web/studies[/...]` | QIDO-RS / WADO-RS through the access-controlled proxy to Orthanc |
 | POST | `/dicom-web/studies` | STOW-RS upload (tenant_admin, technician); the study is registered under the uploader's site |
+| POST | `/api/reports/:studyId/ai-draft` | Radiologist: create an AI preliminary draft as a new `ai_draft` version (only de-identified metadata goes to the model) |

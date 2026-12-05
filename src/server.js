@@ -6,6 +6,7 @@ import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
 import { registerRoutes } from "./routes.js";
 import { registerImagingRoutes } from "./imaging.js";
+import { registerAiRoutes } from "./ai-reporter.js";
 import { pool } from "./db.js";
 
 const required = ["DATABASE_URL", "JWT_SECRET"];
@@ -48,6 +49,7 @@ app.decorate("role", (...roles) => async (req, reply) => {
 
 await registerRoutes(app);
 await registerImagingRoutes(app);
+await registerAiRoutes(app);
 
 app.setErrorHandler((err, req, reply) => {
   req.log.error({ err, correlationId: req.id }, "request failed");
