@@ -9,7 +9,7 @@
     "dev": "node --watch src/server.js",
     "db:migrate": "node src/migrate.js",
     "db:seed": "node src/seed.js",
-    "check": "node --check src/server.js && node --check src/routes.js && node --check src/auth.js && node --check src/audit.js && node --check src/imaging.js"
+    "check": "node --check src/server.js && node --check src/routes.js && node --check src/auth.js && node --check src/audit.js && node --check src/imaging.js && node --check src/ai-reporter.js && node --check src/reports.js"
   },
   "engines": { "node": ">=22" },
   "dependencies": {

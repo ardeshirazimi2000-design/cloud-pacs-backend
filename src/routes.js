@@ -3,6 +3,7 @@ import { z } from "zod";
 import { query } from "./db.js";
 import { authenticate, ROLES } from "./auth.js";
 import { audit } from "./audit.js";
+import { saveReportVersion } from "./reports.js";
 import { principalFromUserClaims, scopeClause, IMAGING_PERMISSIONS } from "./imaging.js";
 
 const id = z.string().min(1).max(128);
@@ -443,33 +444,23 @@ export async function registerRoutes(app) {
       })
       .safeParse(req.body);
     if (!p.success) return reply.code(400).send({ error: "VALIDATION_ERROR" });
-    const prev = await query("SELECT version_no,chain_hash FROM reports WHERE study_id=$1 ORDER BY version_no DESC LIMIT 1", [
-      req.params.studyId
-    ]);
-    const version = (prev.rows[0]?.version_no || 0) + 1;
-    const prevHash = prev.rows[0]?.chain_hash || "0".repeat(64);
-    const crypto = await import("node:crypto");
-    const contentHash = crypto.createHash("sha256").update(JSON.stringify(p.data.content)).digest("hex");
-    const chainHash = crypto.createHash("sha256").update(prevHash + contentHash + version).digest("hex");
-    const { rows } = await query(
-      "INSERT INTO reports(study_id,version_no,source,author_name,content,content_hash,prev_chain_hash,chain_hash,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'draft') RETURNING *",
-      [
-        req.params.studyId,
-        version,
-        p.data.source,
-        req.user.name,
-        JSON.stringify(p.data.content),
-        contentHash,
-        prevHash,
-        chainHash
-      ]
-    );
-    await query("UPDATE studies SET status='REPORT_DRAFT',updated_at=now() WHERE id=$1", [req.params.studyId]);
+    const row = await saveReportVersion(req.params.studyId, {
+      source: p.data.source,
+      authorName: req.user.name,
+      content: p.data.content
+    });
     await audit(req, "REPORT_VERSION_SAVED", "workflow", "success", req.params.studyId);
-    return reply.code(201).send(mapReportRow(rows[0]));
+    return reply.code(201).send(mapReportRow(row));
   });
 
   app.post("/api/reports/:studyId/review", { preHandler: [app.auth, app.role("radiologist")] }, async (req, reply) => {
+    // An unedited AI draft can never be marked reviewed: the radiologist must save their own version first.
+    const latest = await query("SELECT source FROM reports WHERE study_id=$1 ORDER BY version_no DESC LIMIT 1", [
+      req.params.studyId
+    ]);
+    if (latest.rows[0]?.source === "ai_draft") {
+      return reply.code(409).send({ error: "AI_DRAFT_NEEDS_CLINICIAN_EDIT", message: "پیش‌نویس هوش مصنوعی باید پیش از بازبینی توسط رادیولوژیست ویرایش و ذخیره شود." });
+    }
     const r = await query(
       "UPDATE reports SET status='reviewed' WHERE study_id=$1 AND id=(SELECT id FROM reports WHERE study_id=$1 ORDER BY version_no DESC LIMIT 1) RETURNING id",
       [req.params.studyId]
